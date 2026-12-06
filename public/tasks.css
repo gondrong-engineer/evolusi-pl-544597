@@ -1,0 +1,68 @@
+:root {
+    color-scheme: light;
+    font-family: system-ui, sans-serif;
+    color: #172b26;
+    background: #f6f5f0;
+}
+
+body {
+    margin: 0;
+}
+
+.task-page {
+    width: min(42rem, calc(100% - 2rem));
+    margin: clamp(2rem, 9vw, 5.5rem) auto;
+}
+
+h1 {
+    margin: 0 0 1.5rem;
+    font-size: clamp(2.5rem, 7vw, 4rem);
+    font-weight: 750;
+    line-height: 1;
+    letter-spacing: -0.055em;
+}
+
+.task-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: #fff;
+    border: 1px solid #d6ded8;
+    border-radius: 0.75rem;
+}
+
+.task {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 1.125rem 1.25rem;
+}
+
+.task + .task {
+    border-top: 1px solid #e6ebe7;
+}
+
+.task-title {
+    font-weight: 600;
+}
+
+.status {
+    padding: 0.25rem 0.55rem;
+    border-radius: 0.3rem;
+    color: #654818;
+    background: #fbefd6;
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.status-completed {
+    color: #195337;
+    background: #e1f2e6;
+}
+
+.empty-state {
+    padding: 1.125rem 1.25rem;
+    color: #52615a;
+}
