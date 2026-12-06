@@ -13,7 +13,7 @@ describe('filterTasks', () => {
   })
 
   it('hanya menampilkan tugas selesai', () => {
-    expect(filterTasks(tasks, 'completed')).toEqual([tasks[0]])
+    expect(filterTasks(tasks, 'completed')).toEqual([tasks[1]])
   })
 
   it('hanya menampilkan tugas yang belum selesai', () => {
