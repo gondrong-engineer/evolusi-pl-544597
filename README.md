@@ -76,3 +76,16 @@ npm run build
 Unit test Vitest menggunakan data fixture untuk logika filter status dan
 berjalan tanpa server Laravel. Script test memakai `vitest run` sehingga
 selesai sekali jalan. Hasil build ada di `frontend/dist/`.
+
+## Pipeline frontend
+
+Workflow `Frontend CI` pada `.github/workflows/frontend.yml` menjalankan
+`frontend-lint → frontend-test → frontend-build → frontend-deploy`.
+Push branch fitur dan PR ke dev/main menjalankan tiga job pertama.
+Deploy hanya berjalan pada push ke main.
+
+Job build mengunggah `frontend/dist/` sebagai artifact `frontend-dist`.
+Job deploy mengunduh artifact dari run yang sama dan menampilkan isi
+`dist/` sebagai simulasi deploy. Nilai `VITE_API_URL` pada build CI memakai
+`http://127.0.0.1:8000/api` untuk demonstrasi lokal. Untuk hosting,
+sesuaikan nilai ini dengan alamat API tujuan sebelum build.
