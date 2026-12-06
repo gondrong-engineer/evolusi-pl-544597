@@ -10,6 +10,15 @@
     <main class="task-page">
         <h1>Daftar tugas</h1>
 
+        <nav class="task-filters" aria-label="Filter status tugas">
+            @foreach (['all' => 'Semua', 'pending' => 'Belum selesai', 'completed' => 'Selesai'] as $value => $label)
+                <a
+                    href="{{ route('tasks.index', $value === 'all' ? [] : ['status' => $value]) }}"
+                    aria-current="{{ $status === $value ? 'page' : 'false' }}"
+                >{{ $label }}</a>
+            @endforeach
+        </nav>
+
         <ul class="task-list" aria-label="Daftar tugas">
             @forelse ($tasks as $task)
                 <li class="task">
@@ -19,7 +28,9 @@
                     </span>
                 </li>
             @empty
-                <li class="empty-state">Belum ada tugas.</li>
+                <li class="empty-state">
+                    {{ $status === 'all' ? 'Belum ada tugas.' : 'Tidak ada tugas dengan status ini.' }}
+                </li>
             @endforelse
         </ul>
     </main>
