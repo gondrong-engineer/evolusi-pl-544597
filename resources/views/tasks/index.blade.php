@@ -8,7 +8,7 @@
 </head>
 <body>
     <main class="task-page">
-        <h1>Daftar tugas</h1>
+        <h1>Daftar Tugas</h1>
 
         <nav class="task-filters" aria-label="Filter status tugas">
             @foreach (['all' => 'Semua', 'pending' => 'Belum selesai', 'completed' => 'Selesai'] as $value => $label)

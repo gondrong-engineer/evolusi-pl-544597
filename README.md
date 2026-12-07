@@ -89,3 +89,73 @@ Job deploy mengunduh artifact dari run yang sama dan menampilkan isi
 `dist/` sebagai simulasi deploy. Nilai `VITE_API_URL` pada build CI memakai
 `http://127.0.0.1:8000/api` untuk demonstrasi lokal. Untuk hosting,
 sesuaikan nilai ini dengan alamat API tujuan sebelum build.
+
+## Laravel dalam Docker (Tugas 4)
+
+Dockerfile memakai PHP 8.5 CLI berbasis Debian dan Composer 2.10 dalam satu
+tahap aplikasi, termasuk dependensi development sebagai baseline Tugas 4.
+Binary Composer disalin dari image resminya. Dependensi dari lockfile dipasang
+sebelum kode aplikasi; scripts dan autoload ditunda sampai artisan tersedia.
+Laravel dilayani dari public/ melalui `artisan serve` untuk demo lokal ini.
+Vue tidak dilayani oleh container Laravel.
+
+Build dari root repository:
+
+```bash
+docker build --progress=plain -t evolusi-pl-544597:tugas4 .
+```
+
+Jalankan container dengan database demo dalam named volume terpisah:
+
+```bash
+docker run -d --name evolusi-pl-544597-t4 \
+  -p 127.0.0.1:8080:8000 \
+  --mount type=volume,source=evolusi-pl-544597-t4-data,target=/data \
+  evolusi-pl-544597:tugas4
+docker logs evolusi-pl-544597-t4
+docker ps --filter name=evolusi-pl-544597-t4
+```
+
+Pastikan nama container dan port belum dipakai sebelum menjalankan perintah.
+Entrypoint membuat SQLite `/data/database.sqlite`, menjalankan migrasi, dan
+menambahkan empat tugas contoh dengan firstOrCreate tanpa menduplikasi data
+saat restart. APP_KEY dibuat saat runtime dan disimpan di `/data/app.key`
+dengan izin terbatas, lalu diekspor ke proses Laravel tanpa dicetak ke log.
+Volume tersebut menyimpan database dan key saat container dibuat ulang.
+Database dan .env laptop tidak disalin ke image. File session/cache berada
+di filesystem container dan tidak dijamin bertahan saat container diganti.
+
+Buka `http://127.0.0.1:8080/` untuk halaman Laravel. Di Postman laptop,
+kirim GET `http://127.0.0.1:8080/api/tugas` dengan Accept: application/json;
+hasil yang diharapkan adalah HTTP 200 dan array JSON dari database container.
+Untuk Vue lokal, ubah VITE_API_URL dalam frontend/.env menjadi
+`http://127.0.0.1:8080/api`, lalu restart dev server Vue.
+
+Untuk menghentikan dan menjalankan ulang container tanpa menghapus data:
+
+```bash
+docker stop evolusi-pl-544597-t4
+docker start evolusi-pl-544597-t4
+```
+
+### Pembuktian cache build
+
+Cache engine dapat berisi build proyek lain. Gunakan builder khusus tugas
+yang baru untuk tiga build pembuktian, dengan nama yang belum dipakai:
+
+```bash
+docker buildx create --name evolusi-544597-t4-cache --driver docker-container
+docker buildx inspect evolusi-544597-t4-cache --bootstrap
+/usr/bin/time -p docker buildx build \
+  --builder evolusi-544597-t4-cache --platform linux/arm64 \
+  --load --progress=plain -t evolusi-pl-544597:tugas4 .
+```
+
+Platform contoh sesuai laptop ARM64. Jalankan perintah build yang persis
+sama tiga kali: pertama sebagai baseline cache kosong, kedua tanpa perubahan,
+ketiga setelah satu huruf teks Blade berubah. Jangan mengubah Dockerfile,
+lockfile atau konfigurasi builder di antara build. Simpan log di luar build
+context. Catat waktu `real` dan layer Composer `CACHED` pada build kedua/ketiga.
+Pembuatan/bootstrap builder dilakukan sebelum pengukuran; pengunduhan base
+image pada build pertama ikut masuk durasinya. Verifikasi durasi sebenarnya
+sebelum menyimpulkan build ketiga jauh lebih cepat dari pertama.
