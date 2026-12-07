@@ -90,72 +90,140 @@ Job deploy mengunduh artifact dari run yang sama dan menampilkan isi
 `http://127.0.0.1:8000/api` untuk demonstrasi lokal. Untuk hosting,
 sesuaikan nilai ini dengan alamat API tujuan sebelum build.
 
-## Laravel dalam Docker (Tugas 4)
+## Baseline Docker Tugas 4
 
-Dockerfile memakai PHP 8.5 CLI berbasis Debian dan Composer 2.10 dalam satu
-tahap aplikasi, termasuk dependensi development sebagai baseline Tugas 4.
-Binary Composer disalin dari image resminya. Dependensi dari lockfile dipasang
-sebelum kode aplikasi; scripts dan autoload ditunda sampai artisan tersedia.
-Laravel dilayani dari public/ melalui `artisan serve` untuk demo lokal ini.
-Vue tidak dilayani oleh container Laravel.
+Image lokal `evolusi-pl-544597:tugas4` dipertahankan untuk perbandingan ukuran.
+Image tersebut berasal dari Dockerfile satu tahap pada main commit
+`0e1651decf56ceef9a2a4162b0074bc15edbc9ed`, dengan PHP CLI Debian dan vendor
+termasuk development. Dockerfile aktif sekarang adalah versi Tugas 5;
+jangan membangunnya ke tag tugas4.
 
-Build dari root repository:
+Baseline terakhir terukur pada linux/arm64: image ID
+`sha256:fe56b75f95fa10eeb265e362f1f233c5eaed274e6b7232d7e30bbe656155d8c4`,
+`.Size` 909572385 byte = 909,572385 MB desimal. Ukur ulang baseline dan image
+baru menggunakan `docker image inspect .Size` sebelum menghitung pengurangan.
+Angka CONTENT SIZE terkompresi pada Docker Desktop bukan metrik pembanding ini.
 
-```bash
-docker build --progress=plain -t evolusi-pl-544597:tugas4 .
-```
+Pembuktian cache Tugas 4 memakai builder evolusi-544597-t4-cache pada ARM64:
+build pertama 57,58 detik, kedua tanpa perubahan 6,64 detik, ketiga setelah
+heading `Daftar tugas` menjadi `Daftar Tugas` 9,33 detik. Ketiganya sukses;
+Composer tetap CACHED pada build ketiga. Build pertama termasuk download base
+image. Container/volume lama evolusi-pl-544597-t4 tetap terpisah pada port 8080.
 
-Jalankan container dengan database demo dalam named volume terpisah:
+## Docker multi-stage (Tugas 5)
 
-```bash
-docker run -d --name evolusi-pl-544597-t4 \
-  -p 127.0.0.1:8080:8000 \
-  --mount type=volume,source=evolusi-pl-544597-t4-data,target=/data \
-  evolusi-pl-544597:tugas4
-docker logs evolusi-pl-544597-t4
-docker ps --filter name=evolusi-pl-544597-t4
-```
+Dockerfile memisahkan `builder` dan `runtime`. Keduanya memakai PHP
+8.5.13 CLI Alpine 3.23 dengan digest base image yang sama. Composer 2.10.3
+hanya tersedia pada builder. Dependensi dikunci composer.lock, dipasang
+sebelum kode dengan --no-dev, lalu autoload serta package discovery dibuat
+setelah kode tersedia. Runtime hanya menerima aplikasi, vendor produksi,
+Blade, aset public, migrasi dan seeder. Frontend Vue tetap dijalankan terpisah.
 
-Pastikan nama container dan port belum dipakai sebelum menjalankan perintah.
-Entrypoint membuat SQLite `/data/database.sqlite`, menjalankan migrasi, dan
-menambahkan empat tugas contoh dengan firstOrCreate tanpa menduplikasi data
-saat restart. APP_KEY dibuat saat runtime dan disimpan di `/data/app.key`
-dengan izin terbatas, lalu diekspor ke proses Laravel tanpa dicetak ke log.
-Volume tersebut menyimpan database dan key saat container dibuat ulang.
-Database dan .env laptop tidak disalin ke image. File session/cache berada
-di filesystem container dan tidak dijamin bertahan saat container diganti.
+Runtime menggunakan user/group app UID/GID 10001. Direktori storage,
+bootstrap/cache dan /data disiapkan writable saat build. Entrypoint menolak
+UID 0, menjalankan migrasi/seeder sebagai app, lalu exec server demo lokal.
+Named volume baru mewarisi isi/ownership mountpoint image; jangan gunakan
+volume Tugas 4 yang dibuat root. Untuk bind mount, direktori host harus sudah
+writable oleh UID/GID tersebut.
 
-Buka `http://127.0.0.1:8080/` untuk halaman Laravel. Di Postman laptop,
-kirim GET `http://127.0.0.1:8080/api/tugas` dengan Accept: application/json;
-hasil yang diharapkan adalah HTTP 200 dan array JSON dari database container.
-Untuk Vue lokal, ubah VITE_API_URL dalam frontend/.env menjadi
-`http://127.0.0.1:8080/api`, lalu restart dev server Vue.
-
-Untuk menghentikan dan menjalankan ulang container tanpa menghapus data:
+Build image baru pada platform yang sama dengan baseline:
 
 ```bash
-docker stop evolusi-pl-544597-t4
-docker start evolusi-pl-544597-t4
+docker buildx build --builder evolusi-544597-t4-cache \
+  --platform linux/arm64 --load --progress=plain \
+  --build-arg VCS_REF=local -t evolusi-pl-544597:tugas5 .
 ```
 
-### Pembuktian cache build
+Saat build CI, VCS_REF diisi SHA commit lengkap untuk label OCI revision.
+Label source menunjuk repo GitHub agar package GHCR terhubung ke proyek.
+Build lokal linux/arm64 berhasil dalam 28,90 detik. Pengukuran `.Size`:
 
-Cache engine dapat berisi build proyek lain. Gunakan builder khusus tugas
-yang baru untuk tiga build pembuktian, dengan nama yang belum dipakai:
+| Image | Ukuran byte | MB desimal |
+|---|---:|---:|
+| evolusi-pl-544597:tugas4 | 909572385 | 909,572385 |
+| evolusi-pl-544597:tugas5 | 226794073 | 226,794073 |
+
+Selisih 682778312 byte = **682,778312 MB**, turun **75,07%**.
+Rumus: (ukuran lama - ukuran baru) / ukuran lama × 100%.
+ID image baru: `sha256:c1acdc02022f03452fca5514388b61f9aa8b37b3de6ac0b3eb83eb42bb96364c`.
+
+Verifikasi ulang dengan metrik dan platform sama:
 
 ```bash
-docker buildx create --name evolusi-544597-t4-cache --driver docker-container
-docker buildx inspect evolusi-544597-t4-cache --bootstrap
-/usr/bin/time -p docker buildx build \
-  --builder evolusi-544597-t4-cache --platform linux/arm64 \
-  --load --progress=plain -t evolusi-pl-544597:tugas4 .
+docker images evolusi-pl-544597
+docker image inspect evolusi-pl-544597:tugas4 evolusi-pl-544597:tugas5 \
+  --format 'Tag={{json .RepoTags}} ID={{.Id}} SizeBytes={{.Size}} Platform={{.Os}}/{{.Architecture}}'
 ```
 
-Platform contoh sesuai laptop ARM64. Jalankan perintah build yang persis
-sama tiga kali: pertama sebagai baseline cache kosong, kedua tanpa perubahan,
-ketiga setelah satu huruf teks Blade berubah. Jangan mengubah Dockerfile,
-lockfile atau konfigurasi builder di antara build. Simpan log di luar build
-context. Catat waktu `real` dan layer Composer `CACHED` pada build kedua/ketiga.
-Pembuatan/bootstrap builder dilakukan sebelum pengukuran; pengunduhan base
-image pada build pertama ikut masuk durasinya. Verifikasi durasi sebenarnya
-sebelum menyimpulkan build ketiga jauh lebih cepat dari pertama.
+Pemeriksaan isi runtime memastikan Composer, compiler, Node/npm, paket
+require-dev, tests dan .env lokal tidak ikut. Perintah unzip yang masih ada
+adalah applet BusyBox bawaan Alpine; paket unzip yang dipasang di builder
+tidak terpasang pada runtime. Bukti healthy, non-root saat melayani, serta
+API container dilakukan terpisah setelah tahap pengukuran ini.
+
+Jalankan demo baru tanpa menimpa resource Tugas 4:
+
+```bash
+docker run -d --name evolusi-pl-544597-t5 \
+  -p 127.0.0.1:8081:8000 \
+  --mount type=volume,source=evolusi-pl-544597-t5-data,target=/data \
+  evolusi-pl-544597:tugas5
+docker logs evolusi-pl-544597-t5
+docker exec evolusi-pl-544597-t5 whoami
+docker exec evolusi-pl-544597-t5 id
+docker ps --filter name=evolusi-pl-544597-t5
+```
+
+Pastikan nama container/volume baru serta port 8081 belum dipakai. Entrypoint
+membuat SQLite /data/database.sqlite dan key /data/app.key saat runtime.
+Nilai key tidak dicetak dan tidak masuk image. Seeder memakai firstOrCreate,
+sehingga restart tidak menggandakan empat tugas demo. Volume menyimpan key
+dan database; session/cache file berada di filesystem container.
+
+HEALTHCHECK menjalankan PHP untuk GET http://127.0.0.1:8000/up setiap
+10 detik, timeout 3 detik, start-period 30 detik dan 3 retries. Hanya respons
+200 yang sukses; kegagalan HTTP menghasilkan exit code nonzero. Tunggu status
+(healthy) pada docker ps. Ini memeriksa boot HTTP; uji API database dilakukan
+terpisah melalui GET http://127.0.0.1:8081/api/tugas dari laptop.
+Halaman/filter ada di http://127.0.0.1:8081/. APP_DEBUG=false dan
+APP_ENV=production; server artisan serve dipakai untuk demo lokal praktikum.
+
+```bash
+docker stop evolusi-pl-544597-t5
+docker start evolusi-pl-544597-t5
+docker inspect evolusi-pl-544597-t5 --format '{{json .State.Health}}'
+```
+
+Untuk Vue lokal, set VITE_API_URL=http://127.0.0.1:8081/api pada
+frontend/.env lalu restart dev server. Database serta .env laptop tidak disalin
+ke image. .dockerignore juga mengecualikan AGENTS.md dan RULES.md.
+
+## Pipeline container dan GHCR
+
+Workflow Container CI pada .github/workflows/container.yml menjalankan
+container-build pada PR ke dev/main. Job ini hanya memiliki contents: read,
+membangun target runtime tanpa login registry dan tanpa push. Job
+container-publish hanya berjalan pada push main, dengan contents: read dan
+packages: write. Login ghcr.io memakai github.actor dan GITHUB_TOKEN otomatis
+Actions; tidak perlu PAT atau secret token tambahan.
+
+Kedua job memakai runner ubuntu-24.04-arm serta platform linux/arm64, sesuai
+image demo laptop. Buildx menggunakan cache GHA. Publikasi menulis tag
+`ghcr.io/gondrong-engineer/evolusi-pl-544597:${{ github.sha }}` dengan SHA
+commit lengkap; label OCI source/revision menunjuk repo dan commit tersebut.
+Nama image lowercase. Digest hasil push tampil pada log dan job summary.
+
+Image baru dapat ditarik setelah publikasi berhasil, dengan mengganti
+SHA_LENGKAP di bawah memakai SHA main dari run yang sukses:
+
+```bash
+docker pull ghcr.io/gondrong-engineer/evolusi-pl-544597:SHA_LENGKAP
+```
+
+Visibility package diperiksa dan diubah ke Public setelah image terbit;
+status repository Public tidak otomatis membuktikan package Public.
+Verifikasi publikasi dan pull anonim dilakukan pada tahap berikutnya.
+
+Demo lokal Tugas 5 sudah terverifikasi berjalan sebagai app UID/GID 10001,
+berstatus healthy, halaman/filter serta API HTTP 200. Setelah restart,
+empat tugas dan APP_KEY tetap sama tanpa menampilkan nilainya.

@@ -1,6 +1,16 @@
 #!/bin/sh
 set -eu
 
+if [ "$(id -u)" = 0 ]; then
+    printf '%s\n' 'Run this container as the non-root app user configured in the image.' >&2
+    exit 1
+fi
+
+if [ ! -w /data ]; then
+    printf '%s\n' '/data must be writable by app (UID/GID 10001); use a new Tugas 5 volume.' >&2
+    exit 1
+fi
+
 mkdir -p /data storage/app/private storage/app/public \
     storage/framework/cache/data storage/framework/sessions \
     storage/framework/views storage/logs bootstrap/cache
